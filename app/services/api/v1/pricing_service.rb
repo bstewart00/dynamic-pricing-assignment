@@ -1,4 +1,11 @@
 module Api::V1
+  # Code review: My opinion on class design:
+  # - Conceptually I would rather see PricingService.new(api_client).run(period:, hotel:, room:)
+  # - The current code implies that the service is single-use
+  # - Of course in Rails services are being constructed in each request, but we should consider what parameters are actually "dynamic" vs "static"
+  # - API client is a dependency that should be injected. This dependency could in theory have initialization cost.
+  # - In theory, if we wanted to fetch multiple rooms/hotels/periods within a single request, it's useful to re-use the service instance and call it multiple times.
+  #    - Even if we aren't doing this right now, I argue it's still useful to design the API this way as a mental model.
   class PricingService < BaseService
     def initialize(period:, hotel:, room:)
       @period = period

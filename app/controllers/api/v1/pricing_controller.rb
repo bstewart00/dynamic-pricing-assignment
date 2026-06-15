@@ -3,6 +3,9 @@ class Api::V1::PricingController < ApplicationController
   VALID_HOTELS = %w[FloatingPointResort GitawayHotel RecursionRetreat].freeze
   VALID_ROOMS = %w[SingletonRoom BooleanTwin RestfulKing].freeze
 
+  # Code review: My opinion here - I generally dislike before_actions, especially when there's multiple of them, often conditional. 
+  # As well as if they manipulate params in various ways. You can quickly lose sight of how many parameters an action actually has.
+  # I acknowledge this is conventional rails style, however. It's fine for a case with a single action, but later it will probably grow.
   before_action :validate_params
 
   def index
@@ -10,6 +13,8 @@ class Api::V1::PricingController < ApplicationController
     hotel  = params[:hotel]
     room   = params[:room]
 
+    # Code review: the controller style is good. IMO controllers should only be responsible for validation and dealing with HTTP.
+    # Database and other logic should be delegated to a service.
     service = Api::V1::PricingService.new(period:, hotel:, room:)
     service.run
     if service.valid?
@@ -22,6 +27,8 @@ class Api::V1::PricingController < ApplicationController
   private
 
   def validate_params
+    # Code review: I noticed validation is case-sensitive, could be prone to typos
+
     # Validate required parameters
     unless params[:period].present? && params[:hotel].present? && params[:room].present?
       return render json: { error: "Missing required parameters: period, hotel, room" }, status: :bad_request

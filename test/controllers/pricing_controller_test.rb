@@ -1,6 +1,11 @@
 require "test_helper"
 
 class Api::V1::PricingControllerTest < ActionDispatch::IntegrationTest
+  # Code review: Good. I definitely prefer the `test do` style over `def test_`, the string is much more readable.
+  # Generally I prefer naming like `method_name - scenario - expected behavior`. 
+  # You can collapse all tests in your editor and more easily identify the tests for each function/api, as one example.
+  # The existing style, in my opinion, requires you to read the test names more carefully, can't scan it quickly.
+  # Of course in practice i'm OK with writing within an existing style. I'm just demonstrating my preferences here.
   test "should get pricing with all parameters" do
     mock_body = {
       'rates' => [
@@ -10,6 +15,9 @@ class Api::V1::PricingControllerTest < ActionDispatch::IntegrationTest
 
     mock_response = OpenStruct.new(success?: true, body: mock_body)
 
+    # Code review: Good. I agree that the tests don't need to be asserting on the actual HTTP requests with webmock.
+    # We (should be able to) trust that the HTTP library (HTTParty) works, or separately unit test it to verify that it does.
+    # The rest of the system can then be tested by mocking a simpler API client interface.
     RateApiClient.stub(:get_rate, mock_response) do
       get api_v1_pricing_url, params: {
         period: "Summer",
