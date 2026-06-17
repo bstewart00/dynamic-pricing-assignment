@@ -16,6 +16,13 @@ module Api::V1
 
     def run
       # TODO: Start to implement here
+      # 1. Create cache key, check cache
+      # 2. Cache-hit, return it immediately
+      # 3. Cache-miss, add to internal buffer and wait 10 seconds
+      # 4. Internal buffer guarantees that we have a _promise/future_ after 10 seconds
+      # 5. Wait for the promise to resolve, up to a max timeout of 30 seconds on the request
+      # 6. Add successful result to cache (this should be done internally within the promise, independent of the request timeout, so that the next request is a cache-hit)
+      # 7. Return result or error
       rate = RateApiClient.get_rate(period: @period, hotel: @hotel, room: @room)
       if rate.success?
         parsed_rate = JSON.parse(rate.body)
