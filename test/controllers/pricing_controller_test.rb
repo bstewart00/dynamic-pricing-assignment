@@ -6,7 +6,7 @@ class Api::V1::PricingControllerTest < ActionDispatch::IntegrationTest
   # You can collapse all tests in your editor and more easily identify the tests for each function/api, as one example.
   # The existing style, in my opinion, requires you to read the test names more carefully, can't scan it quickly.
   # Of course in practice i'm OK with writing within an existing style. I'm just demonstrating my preferences here.
-  test "should get pricing with all parameters" do
+  test "get - valid parameters - should return 200 success" do
     mock_body = {
       'rates' => [
         { 'period' => 'Summer', 'hotel' => 'FloatingPointResort', 'room' => 'SingletonRoom', 'rate' => '15000' }
@@ -33,7 +33,7 @@ class Api::V1::PricingControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "should return error when rate API fails" do
+  test "get - rate API fails - should return 400 error" do
     mock_response = OpenStruct.new(success?: false, body: { 'error' => 'Rate not found' })
 
     RateApiClient.stub(:get_rate, mock_response) do
@@ -51,7 +51,7 @@ class Api::V1::PricingControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "should return error without any parameters" do
+  test "get - missing parameters - should return 400 error" do
     get api_v1_pricing_url
 
     assert_response :bad_request
@@ -61,7 +61,7 @@ class Api::V1::PricingControllerTest < ActionDispatch::IntegrationTest
     assert_includes json_response["error"], "Missing required parameters"
   end
 
-  test "should handle empty parameters" do
+  test "get - empty parameters - should return 400 error" do
     get api_v1_pricing_url, params: {
       period: "",
       hotel: "",
@@ -75,7 +75,7 @@ class Api::V1::PricingControllerTest < ActionDispatch::IntegrationTest
     assert_includes json_response["error"], "Missing required parameters"
   end
 
-  test "should reject invalid period" do
+  test "get - invalid period - should return 400 error" do
     get api_v1_pricing_url, params: {
       period: "summer-2024",
       hotel: "FloatingPointResort",
@@ -89,7 +89,7 @@ class Api::V1::PricingControllerTest < ActionDispatch::IntegrationTest
     assert_includes json_response["error"], "Invalid period"
   end
 
-  test "should reject invalid hotel" do
+  test "get - invalid hotel - should return 400 error" do
     get api_v1_pricing_url, params: {
       period: "Summer",
       hotel: "InvalidHotel",
@@ -103,7 +103,7 @@ class Api::V1::PricingControllerTest < ActionDispatch::IntegrationTest
     assert_includes json_response["error"], "Invalid hotel"
   end
 
-  test "should reject invalid room" do
+  test "get - invalid room - should return 400 error" do
     get api_v1_pricing_url, params: {
       period: "Summer",
       hotel: "FloatingPointResort",
