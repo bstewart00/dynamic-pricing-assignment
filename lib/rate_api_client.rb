@@ -20,22 +20,14 @@ class RateApiClient
         }
       ]
     }.to_json
-    response = self.post("/pricing", body: params)
-    if response.success?
-      parsed_response = JSON.parse(response.body)
-      if parsed_response['status'] = 'error'
-        RateResponse.error(parsed_response['message'] || 'Unknown error')
-      else
-        RateResponse.success(parsed_response['rates'])
-      end
-    else
-      # 500 or other error, may or may not contain a json error
-      begin
-        parsed_response = JSON.parse(response.body)
-        RateResponse.error(parsed_response['error'] || 'Unknown error')
-      rescue JSON::ParserError
-        RateResponse.error('Unknown error')
-      end
+
+    begin
+      response = self.post("/pricing", body: params)
+      RateResponse.from_raw_response(response)
+    rescue Timeout::Error
+      RateResponse.error('Request timed out')
+    rescue => e
+      RateResponse.error("Could not connect to Price API: #{e.message}")
     end
   end
 
@@ -51,6 +43,25 @@ class RateApiClient
 
     def self.error(message)
       new(false, nil, message)
+    end
+
+    def self.from_raw_response(response)
+      if response.success?
+        parsed_response = JSON.parse(response.body)
+        if parsed_response['status'] == 'error'
+          RateResponse.error(parsed_response['message'] || 'Unknown price API error')
+        else
+          RateResponse.success(parsed_response['rates'])
+        end
+      else
+        # 500 or other error, may or may not contain a json error
+        begin
+          parsed_response = JSON.parse(response.body)
+          RateResponse.error(parsed_response['error'] || 'Unknown price API error')
+        rescue JSON::ParserError
+          RateResponse.error('Unknown price API error')
+        end
+      end
     end
 
     def success?
