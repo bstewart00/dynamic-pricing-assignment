@@ -12,7 +12,7 @@
   - In my current job, we delegate this to a third party CDN provider, but I understand the basics of how this would be done:
   - For these 1000 requests, we only want 1 of them to hit the underlying fetch, with the rest waiting for it to finish and use the cached result.
     - If this was JS or other languages, we basically want to store a Promise of the underlying fetch, and wait for it to finish
-    - I did some research here because i'm not familiar with Ruby's concurrency libraries. https://github.com/ruby-concurrency/concurrent-ruby sounds good.
+    - I did some research here because i'm not familiar with Ruby's concurrency libraries. Async Ruby https://socketry.github.io/async/index.html sounds good (and not thread-based)
 4. Set a 5 min TTL on the cache. It could be longer, if we cache the expiration time along with it and the application checks.
   - The question is whether it would be useful to show prices older than 5 minutes. Even though this is the stated requirement, if the API is down maybe it would still be useful to show "Price 15 minutes ago was..."
 5. Rate limit constraints
@@ -32,5 +32,5 @@
     - Arbitrarily, I might set 30 seconds as a request max timeout. Buffer incoming requests for 10 seconds before sending to the model.
     - Holding requests for a long time does influence how many clients can hit a server at once.
   - Catch errors and normalize them to downstream clients
-    - If we hit the rate limit, return 429
+    - If we hit the rate limit, return 429.
   - On this API, there probably should be a rate limit for safety purposes but I would consider out of scope for this exercise.

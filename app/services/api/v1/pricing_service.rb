@@ -1,20 +1,36 @@
+require 'async'
+
 module Api::V1
   # Code review: My opinion on class design:
   # - Conceptually I would rather see PricingService.new(api_client).run(period:, hotel:, room:)
-  # - The current code implies that the service is single-use
+  # - The current code implies that the service is single-use. The rails result/errors pattern also encourages it.
   # - Of course in Rails services are being constructed in each request, but we should consider what parameters are actually "dynamic" vs "static"
   # - API client is a dependency that should be injected. This dependency could in theory have initialization cost. 
   # - In theory, if we wanted to fetch multiple rooms/hotels/periods within a single request, it's useful to re-use the service instance and call it multiple times.
   #    - Even if we aren't doing this right now, I argue it's still useful to design the API this way as a mental model.
-  # - However, HTTParty wants to use a static interface so it's not really possible here anyway.
+  # - However, HTTParty wants to use a static interface so it can't be injected anyway
   class PricingService < BaseService
-    def initialize(period:, hotel:, room:)
-      @period = period
-      @hotel = hotel
-      @room = room
+    # @param price_cache [PriceCache]
+    # @param parameters [PricingParameters]
+    def initialize(price_cache:, parameters:)
+      @price_cache = price_cache
+      @parameters = parameters
     end
 
     def run
+      cached_price, cache_key = @price_cache.get(@parameters)
+      if cached_price
+        @result = cached_price
+        return
+      end
+
+      # Cache-miss
+      # task = "async buffered api client".fetch(parameters)
+      #    We don't care what happens inside here, it may be added to a buffer internally or trigger a fetch,
+      #    as long as it eventually resolves to a price or an error.
+      # task.wait(timeout: external_request_timeout)
+      # price = task.result
+
       # TODO: Start to implement here
       # 1. Create cache key, check cache
       # 2. Cache-hit, return it immediately
@@ -23,10 +39,10 @@ module Api::V1
       # 5. Wait for the promise to resolve, up to a max timeout of 30 seconds on the request
       # 6. Add successful result to cache (this should be done internally within the promise, independent of the request timeout, so that the next request is a cache-hit)
       # 7. Return result or error
-      rate = RateApiClient.get_rate(period: @period, hotel: @hotel, room: @room)
+      rate = RateApiClient.get_rate(period: @parameters.period, hotel: @parameters.hotel, room: @parameters.room)
       if rate.success?
         parsed_rate = JSON.parse(rate.body)
-        @result = parsed_rate['rates'].detect { |r| r['period'] == @period && r['hotel'] == @hotel && r['room'] == @room }&.dig('rate')
+        @result = parsed_rate['rates'].detect { |r| r['period'] == @parameters.period && r['hotel'] == @parameters.hotel && r['room'] == @parameters.room }&.dig('rate')
       else
         errors << rate.body['error']
       end
