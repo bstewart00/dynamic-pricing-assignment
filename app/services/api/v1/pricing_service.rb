@@ -39,12 +39,15 @@ module Api::V1
       # 5. Wait for the promise to resolve, up to a max timeout of 30 seconds on the request
       # 6. Add successful result to cache (this should be done internally within the promise, independent of the request timeout, so that the next request is a cache-hit)
       # 7. Return result or error
-      rate = RateApiClient.get_rate(period: @parameters.period, hotel: @parameters.hotel, room: @parameters.room)
-      if rate.success?
-        parsed_rate = JSON.parse(rate.body)
-        @result = parsed_rate['rates'].detect { |r| r['period'] == @parameters.period && r['hotel'] == @parameters.hotel && r['room'] == @parameters.room }&.dig('rate')
+      response = RateApiClient.get_rate(period: @parameters.period, hotel: @parameters.hotel, room: @parameters.room)
+      if response.success?
+        @result = response.rates.find do |r| 
+          r['period'].downcase == @parameters.period.downcase 
+          && r['hotel'].downcase == @parameters.hotel.downcase 
+          && r['room'].downcase == @parameters.room.downcase
+        end&.dig('rate').to_i # Rate can be a string or integer (haven't seen float)
       else
-        errors << rate.body['error']
+        errors << response.error_message
       end
     end
   end

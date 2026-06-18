@@ -4,6 +4,12 @@ class RateApiClient
   headers "Content-Type" => "application/json"
   headers 'token' => ENV.fetch('RATE_API_TOKEN', '04aa6f42aa03f220c2ae9a276cd68c62')
 
+  default_timeout 60
+
+  # @param period [String]
+  # @param hotel [String]
+  # @param room [String]
+  # @return RateResponse
   def self.get_rate(period:, hotel:, room:)
     params = {
       attributes: [
@@ -14,6 +20,49 @@ class RateApiClient
         }
       ]
     }.to_json
-    self.post("/pricing", body: params)
+    response = self.post("/pricing", body: params)
+    if response.success?
+      parsed_response = JSON.parse(response.body)
+      if parsed_response['status'] = 'error'
+        RateResponse.error(parsed_response['message'] || 'Unknown error')
+      else
+        RateResponse.success(parsed_response['rates'])
+      end
+    else
+      # 500 or other error, may or may not contain a json error
+      begin
+        parsed_response = JSON.parse(response.body)
+        RateResponse.error(parsed_response['error'] || 'Unknown error')
+      rescue JSON::ParserError
+        RateResponse.error('Unknown error')
+      end
+    end
+  end
+
+  class RateResponse
+    # success: boolean
+    # rates: Array<{ period, hotel, room, rate }>
+    # error_message: string
+    attr_reader :success, :rates, :error_message
+
+    def self.success(rates)
+      new(true, rates, nil)
+    end
+
+    def self.error(message)
+      new(false, nil, message)
+    end
+
+    def success?
+      @success
+    end
+
+    private
+
+    def initialize(success, rates, error_message)
+      @success = success
+      @rates = rates
+      @error_message = error_message
+    end
   end
 end
