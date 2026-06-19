@@ -48,6 +48,7 @@ class RateApiClient
     def self.from_raw_response(response)
       if response.success?
         parsed_response = JSON.parse(response.body)
+        # TODO: New failure scenario discovered. It can return 200, no error status, but with no rates attached. How much can we trust this model? ;)
         if parsed_response['status'] == 'error'
           RateResponse.error(parsed_response['message'] || 'Unknown price API error')
         else

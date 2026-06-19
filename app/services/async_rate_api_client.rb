@@ -6,6 +6,8 @@ class AsyncRateApiClient
     @cache = cache
   end
 
+  class ApiError < StandardError; end
+
   # @param parameters [PricingParameters]
   # @return Async::Promise<Integer>
   def get(parameters, timeout_secs: nil)
@@ -23,8 +25,23 @@ class AsyncRateApiClient
       Async do
         puts "__DEBUG: Fetch task started for key: #{cache_key}"
         sleep 5
+        response = RateApiClient::RateResponse.success([
+            {
+              "period": parameters.period,
+              "hotel": parameters.hotel,
+              "room": parameters.room,
+              "rate": rand(100..500)
+            }
+        ])
+        # response = RateApiClient.get_rate(period: parameters.period, hotel: parameters.hotel, room: parameters.room)
+        if response.success?
+          rates = response.rates
+        else
+          result_promise.reject(ApiError.new(response.error_message))
+        end
+
         puts "__DEBUG: Fetch task finished for key: #{cache_key}"
-        price = rand(100..500)
+        price = rates.first[:rate]
         @cache.set(cache_key, price.to_s)
         result_promise.resolve(price)
       end
