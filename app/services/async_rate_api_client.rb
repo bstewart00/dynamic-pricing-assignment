@@ -1,9 +1,9 @@
 require 'async'
 
 class AsyncRateApiClient
-  # @param price_cache [PriceCache]
-  def initialize(price_cache)
-    @price_cache = price_cache
+  # @param cache [GenericCache]
+  def initialize(cache)
+    @cache = cache
   end
 
   # @param parameters [PricingParameters]
@@ -13,9 +13,9 @@ class AsyncRateApiClient
     cache_key = parameters.hash_key
     puts "__DEBUG: AsyncRateApiClient.get called with parameters: #{cache_key}"
 
-    cached_price = @price_cache.get(parameters)
+    cached_price = @cache.get(cache_key)
     if cached_price
-      result_promise.resolve(cached_price)
+      result_promise.resolve(cached_price.to_i)
       puts "__DEBUG: Cache hit for key: #{cache_key}, price: #{cached_price}"
     else
 
@@ -25,7 +25,7 @@ class AsyncRateApiClient
         sleep 5
         puts "__DEBUG: Fetch task finished for key: #{cache_key}"
         price = rand(100..500)
-        @price_cache.set(parameters, price)
+        @cache.set(cache_key, price.to_s)
         result_promise.resolve(price)
       end
     end

@@ -18,8 +18,8 @@ class Api::V1::PricingController < ApplicationController
 
     # Code review: the controller style is good. IMO controllers should only be responsible for validation and dealing with HTTP.
     # Database and other logic should be delegated to a service.
-    async_rate_api_client = AsyncRateApiClient.new(price_cache)
-    service = Api::V1::PricingService.new(price_cache, async_rate_api_client, pricing_parameters)
+    async_rate_api_client = AsyncRateApiClient.new(cache)
+    service = Api::V1::PricingService.new(cache, async_rate_api_client, pricing_parameters)
     service.run
     if service.valid?
       render json: { rate: service.result }
@@ -53,7 +53,7 @@ class Api::V1::PricingController < ApplicationController
     nil
   end
 
-  def price_cache
-    @@price_cache ||= PriceCache.new # needs to persist between requests for now, until using Redis or something
+  def cache
+    @@cache ||= GenericCache.new # needs to persist between requests for now, until using Redis or something
   end
 end

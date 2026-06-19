@@ -13,11 +13,11 @@ module Api::V1
     FRONTEND_API_TIMEOUT_SECS = 10.seconds
     BACKEND_API_TIMEOUT_SECS = 30.seconds
 
-    # @param price_cache [PriceCache]
+    # @param cache [PriceCache]
     # @param async_rate_api_client [AsyncRateApiClient]
     # @param parameters [PricingParameters]
-    def initialize(price_cache, async_rate_api_client, parameters)
-      @price_cache = price_cache
+    def initialize(cache, async_rate_api_client, parameters)
+      @cache = cache
       @parameters = parameters
       @async_rate_api_client = async_rate_api_client
     end
