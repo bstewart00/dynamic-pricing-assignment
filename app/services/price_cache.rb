@@ -3,20 +3,18 @@ class PriceCache
     @cache = {}
   end
   
-  def get(period, hotel, room)
-    key = cache_key(period, hotel, room)
-    [@cache[key], key]
+  # @param price_parameters [PricingParameters]
+  def get(price_parameters)
+    @cache[price_parameters.hash_key]
   end
 
-  def set(period, hotel, room, price)
-    key = cache_key(period, hotel, room)
-    @cache[key] = price
+  # @param price_parameters [PricingParameters]
+  # @param price [Integer]
+  def set(price_parameters, price)
+    @cache[price_parameters.hash_key] = price
+  end
 
   private
-
-  def cache_key(period, hotel, room)
-    "pricing:#{period.downcase}:#{hotel.downcase}:#{room.downcase}"
-  end
 
   class CacheResult
     attr_reader :price, :cache_key, :period, :hotel, :room

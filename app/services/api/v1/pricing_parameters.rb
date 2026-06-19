@@ -8,6 +8,7 @@ module Api::V1
       @room = room
     end
 
+    # This class mainly exists to centralize the cache key generation
     def hash_key
       "pricing:#{@period.downcase}:#{@hotel.downcase}:#{@room.downcase}"
     end

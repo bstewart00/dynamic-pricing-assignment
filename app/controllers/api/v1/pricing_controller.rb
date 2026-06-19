@@ -11,13 +11,15 @@ class Api::V1::PricingController < ApplicationController
     period = params[:period]
     hotel  = params[:hotel]
     room   = params[:room]
+    pricing_parameters = Api::V1::PricingParameters.new(period:, hotel:, room:)
 
-    validation_error_message = validate_params(period, hotel, room)
+    validation_error_message = validate_params(pricing_parameters)
     return render json: { error: validation_error_message }, status: :bad_request if validation_error_message
 
     # Code review: the controller style is good. IMO controllers should only be responsible for validation and dealing with HTTP.
     # Database and other logic should be delegated to a service.
-    service = Api::V1::PricingService.new(period:, hotel:, room:)
+    async_rate_api_client = AsyncRateApiClient.new(price_cache)
+    service = Api::V1::PricingService.new(price_cache, async_rate_api_client, pricing_parameters)
     service.run
     if service.valid?
       render json: { rate: service.result }
@@ -28,28 +30,30 @@ class Api::V1::PricingController < ApplicationController
 
   private
 
-  # @param period [String]
-  # @param hotel [String]
-  # @param room [String]
-  def validate_params(period, hotel, room)
+  # @param pricing_parameters [Api::V1::PricingParameters]
+  def validate_params(pricing_parameters)
     # Code review: I noticed validation is case-sensitive, could be prone to typos
 
-    unless period.present? && hotel.present? && room.present?
+    unless pricing_parameters.period.present? && pricing_parameters.hotel.present? && pricing_parameters.room.present?
       return "Missing required parameters: period, hotel, room"
     end
 
-    unless VALID_PERIODS.include?(period.downcase)
+    unless VALID_PERIODS.include?(pricing_parameters.period.downcase)
       return "Invalid period. Must be one of: #{VALID_PERIODS.join(', ')}"
     end
 
-    unless VALID_HOTELS.include?(hotel.downcase)
+    unless VALID_HOTELS.include?(pricing_parameters.hotel.downcase)
       return "Invalid hotel. Must be one of: #{VALID_HOTELS.join(', ')}"
     end
 
-    unless VALID_ROOMS.include?(room.downcase)
+    unless VALID_ROOMS.include?(pricing_parameters.room.downcase)
       return "Invalid room. Must be one of: #{VALID_ROOMS.join(', ')}"
     end
 
     nil
+  end
+
+  def price_cache
+    @@price_cache ||= PriceCache.new # needs to persist between requests for now, until using Redis or something
   end
 end

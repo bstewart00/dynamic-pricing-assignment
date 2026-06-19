@@ -10,44 +10,35 @@ module Api::V1
   #    - Even if we aren't doing this right now, I argue it's still useful to design the API this way as a mental model.
   # - However, HTTParty wants to use a static interface so it can't be injected anyway
   class PricingService < BaseService
+    FRONTEND_API_TIMEOUT_SECS = 10.seconds
+    BACKEND_API_TIMEOUT_SECS = 30.seconds
+
     # @param price_cache [PriceCache]
+    # @param async_rate_api_client [AsyncRateApiClient]
     # @param parameters [PricingParameters]
-    def initialize(price_cache:, parameters:)
+    def initialize(price_cache, async_rate_api_client, parameters)
       @price_cache = price_cache
       @parameters = parameters
+      @async_rate_api_client = async_rate_api_client
     end
 
     def run
-      cached_price, cache_key = @price_cache.get(@parameters)
-      if cached_price
-        @result = cached_price
-        return
-      end
-
-      # Cache-miss
-      # task = "async buffered api client".fetch(parameters)
-      #    We don't care what happens inside here, it may be added to a buffer internally or trigger a fetch,
-      #    as long as it eventually resolves to a price or an error.
-      # task.wait(timeout: external_request_timeout)
-      # price = task.result
-
       # TODO: Start to implement here
       # 1. Create cache key, check cache
       # 2. Cache-hit, return it immediately
       # 3. Cache-miss, add to internal buffer and wait 10 seconds
-      # 4. Internal buffer guarantees that we have a _promise/future_ after 10 seconds
+      # 4. Internal buffer guarantees that we have a _promise/future_ after 10 seconds (the fetch being sent)
       # 5. Wait for the promise to resolve, up to a max timeout of 30 seconds on the request
-      # 6. Add successful result to cache (this should be done internally within the promise, independent of the request timeout, so that the next request is a cache-hit)
+      # 6. Add successful result to cache (this should be done independent of the frontend API promise, to try to prepare the cache for future requests)
       # 7. Return result or error
-      response = RateApiClient.get_rate(period: @parameters.period, hotel: @parameters.hotel, room: @parameters.room)
-      if response.success?
-        @result = response.rates.find do |r| 
-          r['period'].downcase == @parameters.period.downcase 
-          && r['hotel'].downcase == @parameters.hotel.downcase 
-          && r['room'].downcase == @parameters.room.downcase
-        end&.dig('rate').to_i # Rate can be a string or integer (haven't seen float)
-      else
-        errors << response.error_message
+      result_promise = @async_rate_api_client.get(@parameters, timeout_secs: BACKEND_API_TIMEOUT_SECS)
+      begin
+        price = result_promise.wait(timeout: FRONTEND_API_TIMEOUT_SECS)
+        @result = price
+      rescue Async::TimeoutError
+        errors << "Request timed out"
+      rescue => e
+        errors << "Error fetching price: #{e.message}"
       end
     end
   end
