@@ -20,24 +20,34 @@ class AsyncRateApiClient
       result_promise.resolve(cached_price.to_i)
       Rails.logger.debug "Cache hit for key: #{cache_key}, price: #{cached_price}"
     else
-
       Async do
-        Rails.logger.debug "Fetch task started for key: #{cache_key}"
-        response = RateApiClient.get_rate(period: parameters.period, hotel: parameters.hotel, room: parameters.room)
-        if response.success?
-          rates = response.rates
-          price = rates.first['rate']
-          @cache.set(cache_key, price.to_s)
-          Rails.logger.debug "Fetch task finished for key: #{cache_key}"
-          result_promise.resolve(price)
-        else
-          Rails.logger.debug "Fetch task failed for key: #{cache_key}: #{response.error_message}"
-          result_promise.reject(ApiError.new(response.error_message))
-        end
-
+        fetch_rates(parameters, cache_key, result_promise)
       end
     end
     
     result_promise
+  end
+
+  private
+
+  # @param parameters [PricingParameters]
+  # @param cache_key [String]
+  # @param result_promise [Async::Promise]
+  # @return void
+  def fetch_rates(parameters, cache_key, result_promise)
+    RateApiClient.get_rate(period: parameters.period, hotel: parameters.hotel, room: parameters.room)
+
+    Rails.logger.debug "Fetch task started for key: #{cache_key}"
+    response = RateApiClient.get_rate(period: parameters.period, hotel: parameters.hotel, room: parameters.room)
+    if response.success?
+      rates = response.rates
+      price = rates.first['rate']
+      @cache.set(cache_key, price.to_s)
+      Rails.logger.debug "Fetch task finished for key: #{cache_key}"
+      result_promise.resolve(price)
+    else
+      Rails.logger.debug "Fetch task failed for key: #{cache_key}: #{response.error_message}"
+      result_promise.reject(ApiError.new(response.error_message))
+    end
   end
 end
