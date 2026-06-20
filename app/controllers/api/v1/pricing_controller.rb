@@ -28,6 +28,11 @@ class Api::V1::PricingController < ApplicationController
     end
   end
 
+  def clear_cache
+    cache.clear
+    render json: { message: 'Cache cleared' }
+  end
+
   private
 
   # @param pricing_parameters [Api::V1::PricingParameters]
@@ -54,6 +59,6 @@ class Api::V1::PricingController < ApplicationController
   end
 
   def cache
-    @@cache ||= GenericCache.new # needs to persist between requests for now, until using Redis or something
+    @@cache ||= MemoryCache.new # needs to persist between requests for now, until using Redis or something
   end
 end

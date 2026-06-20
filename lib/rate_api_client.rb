@@ -22,8 +22,10 @@ class RateApiClient
     }.to_json
 
     begin
+      Rails.logger.debug "Fetching rate from Rate API with params: #{params}"
       response = self.post("/pricing", body: params)
-      RateResponse.from_raw_response(response)
+      Rails.logger.debug "Fetching rate from Rate API: #{response.code} #{response.body}"
+        RateResponse.from_raw_response(response)
     rescue Timeout::Error
       RateResponse.error('Request timed out')
     rescue => e

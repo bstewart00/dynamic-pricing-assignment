@@ -1,7 +1,7 @@
 require 'async'
 
 class AsyncRateApiClient
-  # @param cache [GenericCache]
+  # @param cache [MemoryCache]
   def initialize(cache)
     @cache = cache
   end
@@ -13,37 +13,28 @@ class AsyncRateApiClient
   def get(parameters, timeout_secs: nil)
     result_promise = Async::Promise.new
     cache_key = parameters.hash_key
-    puts "__DEBUG: AsyncRateApiClient.get called with parameters: #{cache_key}"
+    Rails.logger.debug "AsyncRateApiClient.get called with parameters: #{cache_key}"
 
     cached_price = @cache.get(cache_key)
     if cached_price
       result_promise.resolve(cached_price.to_i)
-      puts "__DEBUG: Cache hit for key: #{cache_key}, price: #{cached_price}"
+      Rails.logger.debug "Cache hit for key: #{cache_key}, price: #{cached_price}"
     else
 
-      # Fake impl for now
       Async do
-        puts "__DEBUG: Fetch task started for key: #{cache_key}"
-        sleep 5
-        response = RateApiClient::RateResponse.success([
-            {
-              "period": parameters.period,
-              "hotel": parameters.hotel,
-              "room": parameters.room,
-              "rate": rand(100..500)
-            }
-        ])
-        # response = RateApiClient.get_rate(period: parameters.period, hotel: parameters.hotel, room: parameters.room)
+        Rails.logger.debug "Fetch task started for key: #{cache_key}"
+        response = RateApiClient.get_rate(period: parameters.period, hotel: parameters.hotel, room: parameters.room)
         if response.success?
           rates = response.rates
+          price = rates.first['rate']
+          @cache.set(cache_key, price.to_s)
+          Rails.logger.debug "Fetch task finished for key: #{cache_key}"
+          result_promise.resolve(price)
         else
+          Rails.logger.debug "Fetch task failed for key: #{cache_key}: #{response.error_message}"
           result_promise.reject(ApiError.new(response.error_message))
         end
 
-        puts "__DEBUG: Fetch task finished for key: #{cache_key}"
-        price = rates.first[:rate]
-        @cache.set(cache_key, price.to_s)
-        result_promise.resolve(price)
       end
     end
     

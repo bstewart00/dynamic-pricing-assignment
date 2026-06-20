@@ -1,6 +1,6 @@
-class GenericCache
+class MemoryCache
   def initialize
-    @cache = {}
+    self.clear
   end
   
   # @param cache_key [String]
@@ -12,5 +12,9 @@ class GenericCache
   # @param value [String]
   def set(cache_key, value)
     @cache[cache_key] = value
+  end
+
+  def clear
+    @cache = {}
   end
 end
