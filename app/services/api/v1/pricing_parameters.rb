@@ -12,5 +12,13 @@ module Api::V1
     def hash_key
       "pricing:#{@period.downcase}:#{@hotel.downcase}:#{@room.downcase}"
     end
+
+    def to_h
+      {
+        period: @period,
+        hotel: @hotel,
+        room: @room
+      }
+    end
   end
 end

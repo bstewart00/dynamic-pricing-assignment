@@ -10,9 +10,6 @@ module Api::V1
   #    - Even if we aren't doing this right now, I argue it's still useful to design the API this way as a mental model.
   # - However, HTTParty wants to use a static interface so it can't be injected anyway
   class PricingService < BaseService
-    FRONTEND_API_TIMEOUT_SECS = 10.seconds
-    BACKEND_API_TIMEOUT_SECS = 30.seconds
-
     # @param cache [PriceCache]
     # @param async_rate_api_client [AsyncRateApiClient]
     # @param parameters [PricingParameters]
@@ -22,18 +19,12 @@ module Api::V1
       @async_rate_api_client = async_rate_api_client
     end
 
-    def run
-      # TODO: Start to implement here
-      # 1. Create cache key, check cache
-      # 2. Cache-hit, return it immediately
-      # 3. Cache-miss, add to internal buffer and wait 10 seconds
-      # 4. Internal buffer guarantees that we have a _promise/future_ after 10 seconds (the fetch being sent)
-      # 5. Wait for the promise to resolve, up to a max timeout of 30 seconds on the request
-      # 6. Add successful result to cache (this should be done independent of the frontend API promise, to try to prepare the cache for future requests)
-      # 7. Return result or error
-      result_promise = @async_rate_api_client.get(@parameters, timeout_secs: BACKEND_API_TIMEOUT_SECS)
+    # @param timeout_secs [Integer]
+    def run(timeout_secs:)
+      result_promise = @async_rate_api_client.get(@parameters)
       begin
-        price = result_promise.wait(timeout: FRONTEND_API_TIMEOUT_SECS)
+        # With Falcon web server, this will suspend the current fiber, not block
+        price = result_promise.wait(timeout: timeout_secs)
         @result = price
       rescue Async::TimeoutError
         errors << "Request timed out"

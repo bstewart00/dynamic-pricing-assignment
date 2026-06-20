@@ -13,11 +13,14 @@ ENV RAILS_ENV="development" \
     BUNDLE_WITHOUT=""
 
 # Install packages needed for development
+# OpenSSL needed for falcon server
 RUN apk add --no-cache \
     build-base \
     git \
     pkgconfig \
     curl \
+    openssl \
+    openssl-dev \
     sqlite-dev \
     sqlite \
     tzdata

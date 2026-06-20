@@ -9,7 +9,12 @@ gem "rails", "~> 7.1.5", ">= 7.1.5.2"
 gem "sqlite3", ">= 1.4"
 
 # Use the Puma web server [https://github.com/puma/puma]
-gem "puma", ">= 5.0"
+# gem "puma", ">= 5.0"
+
+# The main problem with Puma is requests are thread-based. Cannot wait on promises efficiently.
+# Maybe it's overkill, but the risk is we have a spike of requests and we run out of available threads
+# Especially since the request timeout is fairly long, higher risk of running out of threads.
+gem 'falcon', '>= 0.54.0' # This version works on ruby 3.2.6
 
 # Use Redis adapter to run Action Cable in production
 # gem "redis", ">= 4.0.1"

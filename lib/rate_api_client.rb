@@ -6,26 +6,16 @@ class RateApiClient
 
   default_timeout 60
 
-  # @param period [String]
-  # @param hotel [String]
-  # @param room [String]
+  # @param parameters_list [Array<PricingParameters>]
   # @return RateResponse
-  def self.get_rate(period:, hotel:, room:)
+  def self.get_rate(parameters_list, timeout_secs: nil)
     params = {
-      attributes: [
-        {
-          period: period,
-          hotel: hotel,
-          room: room
-        }
-      ]
+      attributes: parameters_list.map(&:to_h)
     }.to_json
 
     begin
-      Rails.logger.debug "Fetching rate from Rate API with params: #{params}"
-      response = self.post("/pricing", body: params)
-      Rails.logger.debug "Fetching rate from Rate API: #{response.code} #{response.body}"
-        RateResponse.from_raw_response(response)
+      response = self.post("/pricing", body: params, timeout: timeout_secs)
+      RateResponse.from_raw_response(response)
     rescue Timeout::Error
       RateResponse.error('Request timed out')
     rescue => e
@@ -56,6 +46,8 @@ class RateApiClient
         else
           rates = parsed_response['rates'] || []
           if rates.empty?
+            # I did consider the general case where we asked for X rates, received < X rates. Didn't think it was worth implementing but could be done if needed.
+            # Generally assuming that there's no mixed failure scenarios. All rates will be returned or none will.
             return RateResponse.error('No rates available')
           else
             RateResponse.success(rates)

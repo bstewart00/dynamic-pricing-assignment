@@ -1,4 +1,7 @@
 class Api::V1::PricingController < ApplicationController
+  FRONTEND_API_TIMEOUT_SECS = 10.seconds # How long for the end-user can wait
+  BACKEND_API_TIMEOUT_SECS = 30.seconds # How long we wait for the underlying model API
+
   VALID_PERIODS = %w[Summer Autumn Winter Spring].map(&:downcase).freeze
   VALID_HOTELS = %w[FloatingPointResort GitawayHotel RecursionRetreat].map(&:downcase).freeze
   VALID_ROOMS = %w[SingletonRoom BooleanTwin RestfulKing].map(&:downcase).freeze
@@ -18,9 +21,12 @@ class Api::V1::PricingController < ApplicationController
 
     # Code review: the controller style is good. IMO controllers should only be responsible for validation and dealing with HTTP.
     # Database and other logic should be delegated to a service.
+
     async_rate_api_client = AsyncRateApiClient.new(cache)
+    # two-phase init isn't ideal but it's due to how the buffer flushing is done. I think buffering should remain internal to AsyncRateApiClient
+    async_rate_api_client.timeout_secs = BACKEND_API_TIMEOUT_SECS
     service = Api::V1::PricingService.new(cache, async_rate_api_client, pricing_parameters)
-    service.run
+    service.run(timeout_secs: FRONTEND_API_TIMEOUT_SECS)
     if service.valid?
       render json: { rate: service.result }
     else

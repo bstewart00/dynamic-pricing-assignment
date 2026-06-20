@@ -1,62 +1,66 @@
 require 'async'
 
 class AsyncRateApiClient
+  attr_accessor :timeout_secs
+
   # @param cache [MemoryCache]
   def initialize(cache)
     @cache = cache
+    @buffer = SharedBuffer.new(
+      max_wait_time_secs: 5, 
+      max_items_size: 2
+    ) do |flushed_items|
+      Rails.logger.debug "AsyncRateApiClient: Buffer flushed with #{flushed_items.size} items"
+      fetch_rates(flushed_items)
+    end
   end
-
+  
   class ApiError < StandardError; end
 
   # @param parameters [PricingParameters]
   # @return Async::Promise<Integer>
-  def get(parameters, timeout_secs: nil)
-    result_promise = Async::Promise.new
+  def get(parameters)
     cache_key = parameters.hash_key
     Rails.logger.debug "AsyncRateApiClient.get called with parameters: #{cache_key}"
 
     cached_price = @cache.get(cache_key)
     if cached_price
+      result_promise = Async::Promise.new
       result_promise.resolve(cached_price.to_i)
-      Rails.logger.debug "Cache hit for key: #{cache_key}, price: #{cached_price}"
+      result_promise
     else
-      # Buffering:
-      # - If buffer empty, add to buffer (cache key + result promise) + current time
-      # 2 conditions to flush the buffer:
-      # - 10 seconds have passed since the first item was added
-      # - Buffer window is full
-      # On flush:
-      # - Fetch all buffered items
-      # - Resolve all promises
-
-      Async do
-        fetch_rates(parameters, cache_key, result_promise)
-      end
+      @buffer.add(parameters, cache_key)
     end
-    
-    result_promise
   end
 
   private
 
-  # @param parameters [PricingParameters]
-  # @param cache_key [String]
-  # @param result_promise [Async::Promise]
+  # @param buffered_items [Hash<{ parameters: PricingParameters, cache_key: String, result_promise: Async::Promise, timestamp: Time }>]}]
   # @return void
-  def fetch_rates(parameters, cache_key, result_promise)
-    RateApiClient.get_rate(period: parameters.period, hotel: parameters.hotel, room: parameters.room)
+  def fetch_rates(buffered_items)
+    buffered_items_by_cache_key = buffered_items.index_by { |item| item[:cache_key] }
+    parameters_list = buffered_items.map { |item| item[:parameters] }
 
-    Rails.logger.debug "Fetch task started for key: #{cache_key}"
-    response = RateApiClient.get_rate(period: parameters.period, hotel: parameters.hotel, room: parameters.room)
+    Rails.logger.debug "Fetch task started for #{parameters_list.size} items"
+    response = RateApiClient.get_rate(parameters_list, timeout_secs: self.timeout_secs)
     if response.success?
       rates = response.rates
-      price = rates.first['rate']
-      @cache.set(cache_key, price.to_s)
-      Rails.logger.debug "Fetch task finished for key: #{cache_key}"
-      result_promise.resolve(price)
+
+      rates.each do |rate_info|
+        parameters_from_response = Api::V1::PricingParameters.new(period: rate_info['period'], hotel: rate_info['hotel'], room: rate_info['room'])
+        cache_key = parameters_from_response.hash_key
+        price = rate_info['rate']
+        @cache.set(cache_key, price.to_s)
+        buffered_items_by_cache_key[cache_key][:result_promise].resolve(price.to_i)
+      end
+
+      Rails.logger.debug "Fetch task finished"
     else
-      Rails.logger.debug "Fetch task failed for key: #{cache_key}: #{response.error_message}"
-      result_promise.reject(ApiError.new(response.error_message))
+      Rails.logger.debug "Fetch task failed"
+      api_error = ApiError.new(response.error_message)
+      buffered_items.each do |item|
+        item[:result_promise].reject(api_error)
+      end
     end
   end
 end
