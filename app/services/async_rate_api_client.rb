@@ -20,6 +20,15 @@ class AsyncRateApiClient
       result_promise.resolve(cached_price.to_i)
       Rails.logger.debug "Cache hit for key: #{cache_key}, price: #{cached_price}"
     else
+      # Buffering:
+      # - If buffer empty, add to buffer (cache key + result promise) + current time
+      # 2 conditions to flush the buffer:
+      # - 10 seconds have passed since the first item was added
+      # - Buffer window is full
+      # On flush:
+      # - Fetch all buffered items
+      # - Resolve all promises
+
       Async do
         fetch_rates(parameters, cache_key, result_promise)
       end
