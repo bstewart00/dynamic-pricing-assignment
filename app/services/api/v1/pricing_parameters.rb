@@ -15,9 +15,9 @@ module Api::V1
 
     def to_h
       {
-        period: @period,
-        hotel: @hotel,
-        room: @room
+        'period' => @period,
+        'hotel' => @hotel,
+        'room' => @room
       }
     end
   end

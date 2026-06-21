@@ -22,7 +22,7 @@ class Api::V1::PricingController < ApplicationController
     # Code review: the controller style is good. IMO controllers should only be responsible for validation and dealing with HTTP.
     # Database and other logic should be delegated to a service.
 
-    async_rate_api_client = AsyncRateApiClient.new(cache, timeout_secs: BACKEND_API_TIMEOUT_SECS)
+    async_rate_api_client = Api::V1::AsyncRateApiClient.new(cache, timeout_secs: BACKEND_API_TIMEOUT_SECS)
     service = Api::V1::PricingService.new(cache, async_rate_api_client, pricing_parameters)
     service.run(timeout_secs: FRONTEND_API_TIMEOUT_SECS)
     if service.valid?
