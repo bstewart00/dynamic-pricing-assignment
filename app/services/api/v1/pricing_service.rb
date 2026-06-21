@@ -37,11 +37,9 @@ module Api::V1
       end
     end
 
-    # @param cache [PriceCache]
     # @param async_rate_api_client [AsyncRateApiClient]
     # @param parameters [PricingParameters]
-    def initialize(cache, async_rate_api_client, parameters)
-      @cache = cache
+    def initialize(async_rate_api_client, parameters)
       @parameters = parameters
       @async_rate_api_client = async_rate_api_client
     end
