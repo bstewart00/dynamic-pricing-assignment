@@ -295,6 +295,7 @@ GEM
     string-format (0.2.0)
     stringio (3.1.7)
     thor (1.4.0)
+    timecop (0.9.11)
     timeout (0.4.3)
     traces (0.18.2)
     tzinfo (2.0.6)
@@ -319,6 +320,7 @@ DEPENDENCIES
   listen (~> 3.3)
   rails (~> 7.1.5, >= 7.1.5.2)
   sqlite3 (>= 1.4)
+  timecop (~> 0.9.11)
   tzinfo-data
 
 RUBY VERSION

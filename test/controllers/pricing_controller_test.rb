@@ -2,6 +2,10 @@ require "test_helper"
 require "ostruct"
 
 class Api::V1::PricingControllerTest < ActionDispatch::IntegrationTest
+  setup do
+    post api_v1_clear_cache_url # necessary to clear the class-static buffer
+  end
+
   # Code review: Good. I definitely prefer the `test do` style over `def test_`, the string is much more readable.
   # Generally I prefer naming like `method_name - scenario - expected behavior`. 
   # You can collapse all tests in your editor and more easily identify the tests for each function/api, as one example.
@@ -11,16 +15,18 @@ class Api::V1::PricingControllerTest < ActionDispatch::IntegrationTest
     Async do
       mock_body = {
         'rates' => [
-          { 'period' => 'Summer', 'hotel' => 'FloatingPointResort', 'room' => 'SingletonRoom', 'rate' => '15000' }
+          
         ]
       }.to_json
 
-      mock_response = OpenStruct.new(success?: true, body: mock_body)
+      mock_response = RateApiClient::RateResponse.success([
+        { 'period' => 'Summer', 'hotel' => 'FloatingPointResort', 'room' => 'SingletonRoom', 'rate' => '15000' }
+      ])
 
       # Code review: Good. I agree that the tests don't need to be asserting on the actual HTTP requests with webmock.
       # We (should be able to) trust that the HTTP library (HTTParty) works, or separately unit test it to verify that it does.
       # The rest of the system can then be tested by mocking a simpler API client interface.
-      RateApiClient.stub(:get_rate, mock_response) do
+    RateApiClient.stub(:get_rate, mock_response) do
         get api_v1_pricing_url, params: {
           period: "Summer",
           hotel: "FloatingPointResort",
@@ -31,14 +37,42 @@ class Api::V1::PricingControllerTest < ActionDispatch::IntegrationTest
         assert_equal "application/json", @response.media_type
 
         json_response = JSON.parse(@response.body)
-        assert_equal "15000", json_response["rate"]
+        assert_equal 15000, json_response["rate"]
       end
     end
   end
 
-  test "get - rate API fails - should return 400 error" do
+  test "get - valid parameters (different casing) - should return 200 success" do
     Async do
-      mock_response = OpenStruct.new(success?: false, body: { 'error' => 'Rate not found' })
+      mock_body = {
+        'rates' => [
+          
+        ]
+      }.to_json
+
+      mock_response = RateApiClient::RateResponse.success([
+        { 'period' => 'Summer'.downcase, 'hotel' => 'FloatingPointResort'.downcase, 'room' => 'SingletonRoom'.downcase, 'rate' => '15000' }
+      ])
+
+    RateApiClient.stub(:get_rate, mock_response) do
+        get api_v1_pricing_url, params: {
+          period: "Summer",
+          hotel: "FloatingPointResort",
+          room: "SingletonRoom"
+        }
+
+        assert_response :success
+        assert_equal "application/json", @response.media_type
+
+        json_response = JSON.parse(@response.body)
+        assert_equal 15000, json_response["rate"]
+      end
+    end
+  end
+
+  test "get - rate API fails (rate not found) - should return 404 error" do
+    Async do
+      mock_response = RateApiClient::RateResponse.error(RateApiClient::RateApiErrorTypes::NoRatesFound, 'Rate not found')
 
       RateApiClient.stub(:get_rate, mock_response) do
         get api_v1_pricing_url, params: {
@@ -47,7 +81,7 @@ class Api::V1::PricingControllerTest < ActionDispatch::IntegrationTest
           room: "SingletonRoom"
         }
 
-        assert_response :bad_request
+        assert_response :not_found
         assert_equal "application/json", @response.media_type
 
         json_response = JSON.parse(@response.body)
@@ -55,8 +89,9 @@ class Api::V1::PricingControllerTest < ActionDispatch::IntegrationTest
       end
     end
   end
+  # TODO: could enumerate the error cases
 
-  test "get - missing parameters - should return 400 error" do\
+  test "get - missing parameters - should return 400 error" do
     Async do
       get api_v1_pricing_url
 

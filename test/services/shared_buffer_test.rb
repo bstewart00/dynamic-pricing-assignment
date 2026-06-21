@@ -10,7 +10,7 @@ class SharedBufferTest < ActiveSupport::TestCase
 
       promise1 = sut.add('item1', 'key1')
 
-      assert_equal(nil, flushed_items)
+      assert_nil flushed_items
 
       sleep(1)
 

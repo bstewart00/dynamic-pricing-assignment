@@ -25,7 +25,7 @@ class Api::V1::AsyncRateApiClientTest < ActiveSupport::TestCase
 
       response = RateApiClient::RateResponse.success([
         parameters1.to_h.merge({ 'rate' => 1 }),
-        parameters2.to_h.merge({ 'rate' => 2 }),
+        parameters2.to_h.merge({ 'rate' => '2' }),
         parameters3.to_h.merge({ 'rate' => 3 })
       ])
 

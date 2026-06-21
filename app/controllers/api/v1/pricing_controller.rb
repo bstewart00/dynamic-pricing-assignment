@@ -28,19 +28,15 @@ class Api::V1::PricingController < ApplicationController
     if service.valid?
       render json: { rate: service.result }
     else
+      # it's easier to make consistent with validation errors, i'm not sure when multiple errors would happen or be useful to show
       first_error = service.errors.first
 
       # Not sure, but I would like to expose more information about the error than just the message
       # Definitely setting a more specific status code is important (in particular rate limiting 429 if that was implemented)
-      render json: { 
-        errors: service.errors.map do |e|
-          {
-            message: e.message,
-            status_code: e.status_code,
-            underlying_error: e.underlying_error&.to_s
-          }
-        end
-      }, status: service.errors.first.status_code
+      render json: {
+        error: first_error.message,
+        underlying_error: first_error.underlying_error&.to_s
+      }, status: first_error.status_code
     end
   end
 
