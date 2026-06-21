@@ -1,10 +1,16 @@
+## Build instructions
+1. `docker compose up --build`
+2. To run tests: `bundle exec rails test` inside the running interview-dev container.
+
+Added additional POST `http://localhost:3000/api/v1/clear_cache` route for testing purposes
+
 ## Initial thoughts on the exercise, just based on my own experience and knowledge:
 1. The exercise boils down to implementing caching, and defining error behavior. Conceptually simple but cache invalidation can be tricky..
 2. Throughput requirements: 10000 requests per day isn't really that much and probably could be served by a single machine if designed well.
   - However I want to scale it further to still since it involves some interesting problems.
 3. Sending some requests to the pricing API, I can see it simulates errors and sometimes hangs for 2 minutes.
 
-## Rough outline of solution
+## Rough outline of solution (before implementation)
 1. (period, hotel, room) can form a cache key.
 2. Implement a caching layer. Could be an in-memory cache on one machine, or Redis/Valkey (I would recommend Valkey these days for new projects, after the Redis OSS drama.)
   - Or both actually, as a further optimization. If we have multiple machines, they can have a local cache to optimize Redis traffic.
@@ -26,11 +32,22 @@
       - Each time we push, we make a decision on whether to send or not. Could be based on the size of the list, probably more importantly based on the timestamp of the first element. If it has been waiting for X seconds already, we need to go now no matter how many we have in the batch.
       - A further optimization: requests for the same cache key can de-duplicated in this mini-buffer.
     - It is also possible to make the API fully async, returning with a job id to retrieve the price later. However since we don't want to return prices older than 5 minutes there's not a lot of room for extra overhead.
-    - Whether it is async or an internal async buffer, variance in the model response time means there could be situations where we waited so long that the price is now older than 5 minutes. Can't really do anything about it except estimate average model fetch time. I would not return a successful response for this, but probably turn it into an error (that could include the stale price anyway). Model average response time could be measured dynamically at runtime for this purpose but I consider it out of scope here.
 6. Error handling
   - I think requests to this service probably should have a timeout if the price API is down or slow.
-    - Arbitrarily, I might set 30 seconds as a request max timeout. Buffer incoming requests for 10 seconds before sending to the model.
+    - Arbitrarily, I might set 30 seconds as a request max timeout. Buffer incoming requests for 5 seconds before sending to the model.
     - Holding requests for a long time does influence how many clients can hit a server at once.
   - Catch errors and normalize them to downstream clients
     - If we hit the rate limit, return 429.
   - On this API, there probably should be a rate limit for safety purposes but I would consider out of scope for this exercise.
+
+  ## Summary after implementation
+  1. Performance requirements satisfied by:
+  - Caching responses from the model API
+  - Reducing number of model API requests by buffering (at the cost of some delay)
+  - The design as-is is not horizontally scalable since it is all stored on the single machine. I noted this above and in practice I would implement Redis for the caching + request buffering. In the interest of time I skipped it.
+  2. Rate validity of 5 minutes satisfied by setting 5 minute TTL on the cache.
+  - While I made the point above that displaying slightly stale rates might still be useful, I decided not to implement it here to save time.
+
+  ## AI usage
+  Minimal, outside of getting examples for using the async library. 
+  Class design and implementation mostly done by hand. Some auto-complete used for boilerplate/trivial code/obvious tests.

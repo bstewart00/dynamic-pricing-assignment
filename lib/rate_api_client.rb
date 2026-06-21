@@ -12,6 +12,7 @@ class RateApiClient
     ApiInternalError = "api_internal_error"
     MalformedResponse = "malformed_response"
     NoRatesFound = "no_rates_found"
+    RateLimitExceeded = "rate_limit_exceeded"
   end
 
   class RateApiError < StandardError
@@ -82,6 +83,9 @@ class RateApiClient
             RateResponse.success(rates)
           end
         end
+      elsif response.code == 429
+        # TODO: Haven't verified if the model API returns 429 when it exceeds rate limit. Would be useful to forward to the client.
+        RateResponse.error(RateApiErrorTypes::RateLimitExceeded, 'Rate API rate limit exceeded')
       else
         # 500 or other error, may or may not contain a json error
         begin

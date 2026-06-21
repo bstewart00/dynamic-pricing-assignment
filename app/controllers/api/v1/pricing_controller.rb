@@ -1,6 +1,9 @@
 class Api::V1::PricingController < ApplicationController
-  FRONTEND_API_TIMEOUT_SECS = 10.seconds # How long for the end-user can wait
-  BACKEND_API_TIMEOUT_SECS = 30.seconds # How long we wait for the underlying model API
+  # How long for the end-user can wait
+  FRONTEND_API_TIMEOUT_SECS = 10.seconds 
+  # How long we wait for the underlying model API. This is longer than the frontend API to optimize requests
+  # to the expensive model API. Don't make clients wait 30 seconds but the next request will probably be cached.
+  BACKEND_API_TIMEOUT_SECS = 30.seconds
 
   VALID_PERIODS = %w[Summer Autumn Winter Spring].map(&:downcase).freeze
   VALID_HOTELS = %w[FloatingPointResort GitawayHotel RecursionRetreat].map(&:downcase).freeze

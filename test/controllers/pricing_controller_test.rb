@@ -89,7 +89,28 @@ class Api::V1::PricingControllerTest < ActionDispatch::IntegrationTest
       end
     end
   end
-  # TODO: could enumerate the error cases
+
+  test "get - rate API fails (rate limit exceeded) - should return 429 error" do
+    Async do
+      mock_response = RateApiClient::RateResponse.error(RateApiClient::RateApiErrorTypes::RateLimitExceeded, 'Rate limit exceeded')
+
+      RateApiClient.stub(:get_rate, mock_response) do
+        get api_v1_pricing_url, params: {
+          period: "Summer",
+          hotel: "FloatingPointResort",
+          room: "SingletonRoom"
+        }
+
+        assert_response :too_many_requests
+        assert_equal "application/json", @response.media_type
+
+        json_response = JSON.parse(@response.body)
+        assert_includes json_response["error"], "Rate limit exceeded"
+      end
+    end
+  end
+
+  # TODO: could enumerate the other error cases
 
   test "get - missing parameters - should return 400 error" do
     Async do

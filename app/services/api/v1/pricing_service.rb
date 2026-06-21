@@ -10,6 +10,32 @@ module Api::V1
   #    - Even if we aren't doing this right now, I argue it's still useful to design the API this way as a mental model.
   # - However, HTTParty wants to use a static interface so it can't be injected anyway
   class PricingService < BaseService
+    # @param async_rate_api_client [AsyncRateApiClient]
+    # @param parameters [PricingParameters]
+    def initialize(async_rate_api_client, parameters)
+      @parameters = parameters
+      @async_rate_api_client = async_rate_api_client
+    end
+
+    # @param timeout_secs [Integer]
+    # result set to price Integer if successful
+    def run(timeout_secs:)
+      # TODO: There is an opportunity for tracking metrics on the parameters here
+
+      result_promise = @async_rate_api_client.get(@parameters)
+      begin
+        # With Falcon web server, this will suspend the current fiber, not block
+        price = result_promise.wait(timeout: timeout_secs)
+        @result = price
+      rescue RateApiClient::RateApiError => e
+        errors << PricingServiceError.from_rate_api_error(e)
+      rescue Async::TimeoutError => e
+        errors << PricingServiceError.new("Request timed out", 500, e)
+      rescue => e
+        errors << PricingServiceError.new("Unknown error fetching price", 500, e)
+      end
+    end
+
     class PricingServiceError < StandardError
       attr_reader :status_code, :underlying_error
 
@@ -31,33 +57,11 @@ module Api::V1
           new(rate_api_error.message, 500, rate_api_error)
         when RateApiClient::RateApiErrorTypes::NoRatesFound
           new(rate_api_error.message, 404, rate_api_error)
+        when RateApiClient::RateApiErrorTypes::RateLimitExceeded
+          new(rate_api_error.message, 429, rate_api_error)
         else
           new(rate_api_error.message, 500, rate_api_error)
         end
-      end
-    end
-
-    # @param async_rate_api_client [AsyncRateApiClient]
-    # @param parameters [PricingParameters]
-    def initialize(async_rate_api_client, parameters)
-      @parameters = parameters
-      @async_rate_api_client = async_rate_api_client
-    end
-
-    # @param timeout_secs [Integer]
-    # result set to price Integer if successful
-    def run(timeout_secs:)
-      result_promise = @async_rate_api_client.get(@parameters)
-      begin
-        # With Falcon web server, this will suspend the current fiber, not block
-        price = result_promise.wait(timeout: timeout_secs)
-        @result = price
-      rescue RateApiClient::RateApiError => e
-        errors << PricingServiceError.from_rate_api_error(e)
-      rescue Async::TimeoutError => e
-        errors << PricingServiceError.new("Request timed out", 500, e)
-      rescue => e
-        errors << PricingServiceError.new("Unknown error fetching price", 500, e)
       end
     end
   end

@@ -1,3 +1,4 @@
+# TODO: This could be extended to a Redis implementation fairly easily, as well as a multi-layer local -> redis cache.
 class MemoryCache
   # @param ttl_secs [Integer] time to live for cache entries in seconds, 0 means no expiration
   def initialize(ttl_secs: 0)
