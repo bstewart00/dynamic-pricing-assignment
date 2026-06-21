@@ -22,15 +22,25 @@ class Api::V1::PricingController < ApplicationController
     # Code review: the controller style is good. IMO controllers should only be responsible for validation and dealing with HTTP.
     # Database and other logic should be delegated to a service.
 
-    async_rate_api_client = AsyncRateApiClient.new(cache)
-    # two-phase init isn't ideal but it's due to how the buffer flushing is done. I think buffering should remain internal to AsyncRateApiClient
-    async_rate_api_client.timeout_secs = BACKEND_API_TIMEOUT_SECS
+    async_rate_api_client = AsyncRateApiClient.new(cache, timeout_secs: BACKEND_API_TIMEOUT_SECS)
     service = Api::V1::PricingService.new(cache, async_rate_api_client, pricing_parameters)
     service.run(timeout_secs: FRONTEND_API_TIMEOUT_SECS)
     if service.valid?
       render json: { rate: service.result }
     else
-      render json: { error: service.errors.join(', ') }, status: :bad_request
+      first_error = service.errors.first
+
+      # Not sure, but I would like to expose more information about the error than just the message
+      # Definitely setting a more specific status code is important (in particular rate limiting 429 if that was implemented)
+      render json: { 
+        errors: service.errors.map do |e|
+          {
+            message: e.message,
+            status_code: e.status_code,
+            underlying_error: e.underlying_error&.to_s
+          }
+        end
+      }, status: service.errors.first.status_code
     end
   end
 

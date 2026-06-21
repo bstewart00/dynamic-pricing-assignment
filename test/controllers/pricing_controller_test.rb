@@ -1,4 +1,5 @@
 require "test_helper"
+require "ostruct"
 
 class Api::V1::PricingControllerTest < ActionDispatch::IntegrationTest
   # Code review: Good. I definitely prefer the `test do` style over `def test_`, the string is much more readable.
@@ -7,38 +8,86 @@ class Api::V1::PricingControllerTest < ActionDispatch::IntegrationTest
   # The existing style, in my opinion, requires you to read the test names more carefully, can't scan it quickly.
   # Of course in practice i'm OK with writing within an existing style. I'm just demonstrating my preferences here.
   test "get - valid parameters - should return 200 success" do
-    mock_body = {
-      'rates' => [
-        { 'period' => 'Summer', 'hotel' => 'FloatingPointResort', 'room' => 'SingletonRoom', 'rate' => '15000' }
-      ]
-    }.to_json
+    Async do
+      mock_body = {
+        'rates' => [
+          { 'period' => 'Summer', 'hotel' => 'FloatingPointResort', 'room' => 'SingletonRoom', 'rate' => '15000' }
+        ]
+      }.to_json
 
-    mock_response = OpenStruct.new(success?: true, body: mock_body)
+      mock_response = OpenStruct.new(success?: true, body: mock_body)
 
-    # Code review: Good. I agree that the tests don't need to be asserting on the actual HTTP requests with webmock.
-    # We (should be able to) trust that the HTTP library (HTTParty) works, or separately unit test it to verify that it does.
-    # The rest of the system can then be tested by mocking a simpler API client interface.
-    RateApiClient.stub(:get_rate, mock_response) do
-      get api_v1_pricing_url, params: {
-        period: "Summer",
-        hotel: "FloatingPointResort",
-        room: "SingletonRoom"
-      }
+      # Code review: Good. I agree that the tests don't need to be asserting on the actual HTTP requests with webmock.
+      # We (should be able to) trust that the HTTP library (HTTParty) works, or separately unit test it to verify that it does.
+      # The rest of the system can then be tested by mocking a simpler API client interface.
+      RateApiClient.stub(:get_rate, mock_response) do
+        get api_v1_pricing_url, params: {
+          period: "Summer",
+          hotel: "FloatingPointResort",
+          room: "SingletonRoom"
+        }
 
-      assert_response :success
-      assert_equal "application/json", @response.media_type
+        assert_response :success
+        assert_equal "application/json", @response.media_type
 
-      json_response = JSON.parse(@response.body)
-      assert_equal "15000", json_response["rate"]
+        json_response = JSON.parse(@response.body)
+        assert_equal "15000", json_response["rate"]
+      end
     end
   end
 
   test "get - rate API fails - should return 400 error" do
-    mock_response = OpenStruct.new(success?: false, body: { 'error' => 'Rate not found' })
+    Async do
+      mock_response = OpenStruct.new(success?: false, body: { 'error' => 'Rate not found' })
 
-    RateApiClient.stub(:get_rate, mock_response) do
+      RateApiClient.stub(:get_rate, mock_response) do
+        get api_v1_pricing_url, params: {
+          period: "Summer",
+          hotel: "FloatingPointResort",
+          room: "SingletonRoom"
+        }
+
+        assert_response :bad_request
+        assert_equal "application/json", @response.media_type
+
+        json_response = JSON.parse(@response.body)
+        assert_includes json_response["error"], "Rate not found"
+      end
+    end
+  end
+
+  test "get - missing parameters - should return 400 error" do\
+    Async do
+      get api_v1_pricing_url
+
+      assert_response :bad_request
+      assert_equal "application/json", @response.media_type
+
+      json_response = JSON.parse(@response.body)
+      assert_includes json_response["error"], "Missing required parameters"
+    end
+  end
+
+  test "get - empty parameters - should return 400 error" do
+    Async do
       get api_v1_pricing_url, params: {
-        period: "Summer",
+        period: "",
+        hotel: "",
+        room: ""
+      }
+
+      assert_response :bad_request
+      assert_equal "application/json", @response.media_type
+
+      json_response = JSON.parse(@response.body)
+      assert_includes json_response["error"], "Missing required parameters"
+    end
+  end
+
+  test "get - invalid period - should return 400 error" do
+    Async do
+      get api_v1_pricing_url, params: {
+        period: "summer-2024",
         hotel: "FloatingPointResort",
         room: "SingletonRoom"
       }
@@ -47,73 +96,39 @@ class Api::V1::PricingControllerTest < ActionDispatch::IntegrationTest
       assert_equal "application/json", @response.media_type
 
       json_response = JSON.parse(@response.body)
-      assert_includes json_response["error"], "Rate not found"
+      assert_includes json_response["error"], "Invalid period"
     end
   end
 
-  test "get - missing parameters - should return 400 error" do
-    get api_v1_pricing_url
-
-    assert_response :bad_request
-    assert_equal "application/json", @response.media_type
-
-    json_response = JSON.parse(@response.body)
-    assert_includes json_response["error"], "Missing required parameters"
-  end
-
-  test "get - empty parameters - should return 400 error" do
-    get api_v1_pricing_url, params: {
-      period: "",
-      hotel: "",
-      room: ""
-    }
-
-    assert_response :bad_request
-    assert_equal "application/json", @response.media_type
-
-    json_response = JSON.parse(@response.body)
-    assert_includes json_response["error"], "Missing required parameters"
-  end
-
-  test "get - invalid period - should return 400 error" do
-    get api_v1_pricing_url, params: {
-      period: "summer-2024",
-      hotel: "FloatingPointResort",
-      room: "SingletonRoom"
-    }
-
-    assert_response :bad_request
-    assert_equal "application/json", @response.media_type
-
-    json_response = JSON.parse(@response.body)
-    assert_includes json_response["error"], "Invalid period"
-  end
-
   test "get - invalid hotel - should return 400 error" do
-    get api_v1_pricing_url, params: {
-      period: "Summer",
-      hotel: "InvalidHotel",
-      room: "SingletonRoom"
-    }
+    Async do
+      get api_v1_pricing_url, params: {
+        period: "Summer",
+        hotel: "InvalidHotel",
+        room: "SingletonRoom"
+      }
 
-    assert_response :bad_request
-    assert_equal "application/json", @response.media_type
+      assert_response :bad_request
+      assert_equal "application/json", @response.media_type
 
-    json_response = JSON.parse(@response.body)
-    assert_includes json_response["error"], "Invalid hotel"
+      json_response = JSON.parse(@response.body)
+      assert_includes json_response["error"], "Invalid hotel"
+    end
   end
 
   test "get - invalid room - should return 400 error" do
-    get api_v1_pricing_url, params: {
-      period: "Summer",
-      hotel: "FloatingPointResort",
-      room: "InvalidRoom"
-    }
+    Async do
+      get api_v1_pricing_url, params: {
+        period: "Summer",
+        hotel: "FloatingPointResort",
+        room: "InvalidRoom"
+      }
 
-    assert_response :bad_request
-    assert_equal "application/json", @response.media_type
+      assert_response :bad_request
+      assert_equal "application/json", @response.media_type
 
-    json_response = JSON.parse(@response.body)
-    assert_includes json_response["error"], "Invalid room"
+      json_response = JSON.parse(@response.body)
+      assert_includes json_response["error"], "Invalid room"
+    end
   end
 end

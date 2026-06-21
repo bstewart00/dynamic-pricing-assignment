@@ -1,22 +1,18 @@
 require 'async'
 
 class AsyncRateApiClient
-  attr_accessor :timeout_secs
-
   # @param cache [MemoryCache]
-  def initialize(cache)
+  def initialize(cache, buffer_max_wait_time_secs: 5, buffer_max_items_size: 3, timeout_secs: 10)
     @cache = cache
     @buffer = SharedBuffer.new(
-      max_wait_time_secs: 5, 
-      max_items_size: 2
+      max_wait_time_secs: buffer_max_wait_time_secs, 
+      max_items_size: buffer_max_items_size
     ) do |flushed_items|
       Rails.logger.debug "AsyncRateApiClient: Buffer flushed with #{flushed_items.size} items"
-      fetch_rates(flushed_items)
+      fetch_rates(flushed_items, timeout_secs: timeout_secs)
     end
   end
   
-  class ApiError < StandardError; end
-
   # @param parameters [PricingParameters]
   # @return Async::Promise<Integer>
   def get(parameters)
@@ -35,14 +31,14 @@ class AsyncRateApiClient
 
   private
 
-  # @param buffered_items [Hash<{ parameters: PricingParameters, cache_key: String, result_promise: Async::Promise, timestamp: Time }>]}]
-  # @return void
-  def fetch_rates(buffered_items)
+  # @param buffered_items [Hash<{ parameters: PricingParameters, cache_key: String, result_promise: Async::Promise }>]}]
+  # @param timeout_secs [Integer]
+  def fetch_rates(buffered_items, timeout_secs:)
     buffered_items_by_cache_key = buffered_items.index_by { |item| item[:cache_key] }
     parameters_list = buffered_items.map { |item| item[:parameters] }
 
     Rails.logger.debug "Fetch task started for #{parameters_list.size} items"
-    response = RateApiClient.get_rate(parameters_list, timeout_secs: self.timeout_secs)
+    response = RateApiClient.get_rate(parameters_list, timeout_secs: timeout_secs)
     if response.success?
       rates = response.rates
 
@@ -56,8 +52,9 @@ class AsyncRateApiClient
 
       Rails.logger.debug "Fetch task finished"
     else
-      Rails.logger.debug "Fetch task failed"
-      api_error = ApiError.new(response.error_message)
+      api_error = response.error
+      Rails.logger.debug "Fetch task failed: #{api_error}"
+
       buffered_items.each do |item|
         item[:result_promise].reject(api_error)
       end

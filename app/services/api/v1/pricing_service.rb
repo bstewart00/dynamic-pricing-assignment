@@ -10,6 +10,33 @@ module Api::V1
   #    - Even if we aren't doing this right now, I argue it's still useful to design the API this way as a mental model.
   # - However, HTTParty wants to use a static interface so it can't be injected anyway
   class PricingService < BaseService
+    class PricingServiceError < StandardError
+      attr_reader :status_code, :underlying_error
+
+      def initialize(message, status_code, underlying_error = nil)
+        super(message)
+        @status_code = status_code
+        @underlying_error = underlying_error
+      end
+
+      def self.from_rate_api_error(rate_api_error)
+        case rate_api_error.error_type
+        when RateApiClient::RateApiErrorTypes::ApiTimeout
+          new(rate_api_error.message, 500, rate_api_error)
+        when RateApiClient::RateApiErrorTypes::ApiConnectionError
+          new(rate_api_error.message, 502, rate_api_error)
+        when RateApiClient::RateApiErrorTypes::ApiInternalError
+          new(rate_api_error.message, 500, rate_api_error)
+        when RateApiClient::RateApiErrorTypes::MalformedResponse
+          new(rate_api_error.message, 500, rate_api_error)
+        when RateApiClient::RateApiErrorTypes::NoRatesFound
+          new(rate_api_error.message, 404, rate_api_error)
+        else
+          new(rate_api_error.message, 500, rate_api_error)
+        end
+      end
+    end
+
     # @param cache [PriceCache]
     # @param async_rate_api_client [AsyncRateApiClient]
     # @param parameters [PricingParameters]
@@ -20,16 +47,19 @@ module Api::V1
     end
 
     # @param timeout_secs [Integer]
+    # result set to price Integer if successful
     def run(timeout_secs:)
       result_promise = @async_rate_api_client.get(@parameters)
       begin
         # With Falcon web server, this will suspend the current fiber, not block
         price = result_promise.wait(timeout: timeout_secs)
         @result = price
-      rescue Async::TimeoutError
-        errors << "Request timed out"
+      rescue RateApiClient::RateApiError => e
+        errors << PricingServiceError.from_rate_api_error(e)
+      rescue Async::TimeoutError => e
+        errors << PricingServiceError.new("Request timed out", 500, e)
       rescue => e
-        errors << "Error fetching price: #{e.message}"
+        errors << PricingServiceError.new("Unknown error fetching price", 500, e)
       end
     end
   end
